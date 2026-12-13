@@ -12,6 +12,10 @@ const blogSchema=new Schema({
         type:String,
        required:false,
     },
+    coverImagePublicId:{
+        type:String,
+       required:false,
+    },
     createdBy:{
         type:Schema.Types.ObjectId,
         ref:"user",

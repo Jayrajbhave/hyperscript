@@ -13,10 +13,13 @@
                 <h1 class="display-6 fw-bold mt-2 mb-2">Create a new story</h1>
                 <p class="text-secondary mb-0">Turn an idea into something worth sharing.</p>
             </div>
-            <form action="/blog" method="post" enctype="multipart/form-data" class="bg-white p-3 p-md-4 rounded-4 shadow-sm border">
+            <form action="/blog" method="post" id="blog-form" class="bg-white p-3 p-md-4 rounded-4 shadow-sm border">
                 <div class="mb-4">
                     <label for="coverImage" class="form-label fw-semibold">Cover image <span class="text-secondary fw-normal">(optional)</span></label>
-                    <input type="file" name="coverImage" id="coverImage" class="form-control" accept="image/*">
+                    <input type="file" id="coverImage" class="form-control" accept="image/*" aria-describedby="coverImageHelp">
+                    <input type="hidden" name="coverImagePublicId" id="coverImagePublicId">
+                    <div id="coverImageHelp" class="form-text">JPG, PNG, WebP or GIF, up to 10 MB.</div>
+                    <div id="coverImageStatus" class="small mt-2" role="status" aria-live="polite"></div>
                 </div>
                 <%- include('./partials/ai-assistant.ejs') %>
                 <div class="mb-4">
@@ -35,5 +38,6 @@
         </div>
     </main>
     <%- include('./partials/script.ejs') %>
+    <%- include('./partials/cover-upload.ejs') %>
 </body>
 </html>

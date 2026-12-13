@@ -1,8 +1,7 @@
 
-require("dotenv").config();
-
-const express = require("express");
 const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
+const express = require("express");
 const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
 
@@ -15,36 +14,49 @@ const blogRoute = require("./routes/blog.routes.js");
 const app = express();
 const PORT = process.env.PORT || 8080;
 
-// Database connection
 let dbPromise;
 
-app.use(async (req, res, next) => {
-  try {
-    if (mongoose.connection.readyState !== 1) {
-      dbPromise ||= mongoose.connect(process.env.MONGO_URL);
-      await dbPromise;
-    }
-    next();
-  } catch (error) {
-    console.error("MongoDB connection error:", error);
-    next(error);
-  }
-});
-
-// EJS configuration
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
-// Middleware
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use(cookieParser());
 app.use(checkForAuthenticationCookie("token"));
 
-// Static files (local development)
 app.use(express.static(path.join(__dirname, "../public")));
 
-// Home route
+async function connectToDatabase() {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  if (!process.env.MONGO_URL) {
+    const error = new Error("MONGO_URL is not configured");
+    error.status = 503;
+    throw error;
+  }
+
+  if (!dbPromise || mongoose.connection.readyState === 0) {
+    dbPromise = mongoose.connect(process.env.MONGO_URL).catch((error) => {
+      dbPromise = undefined;
+      throw error;
+    });
+  }
+
+  await dbPromise;
+}
+
+app.use(async (req, res, next) => {
+  try {
+    await connectToDatabase();
+    next();
+  } catch (error) {
+    console.error("MongoDB connection error:", error.message);
+    res.status(503).send("Database unavailable. Check MONGO_URL and your database network access settings.");
+  }
+});
+
 app.get("/", async (req, res, next) => {
   try {
     const allBlogs = await Blog.find({});
@@ -58,23 +70,18 @@ app.get("/", async (req, res, next) => {
   }
 });
 
-// Application routes
 app.use("/user", userRoute);
 app.use("/blog", blogRoute);
 
-// Error handler
 app.use((err, req, res, next) => {
-  console.error(err);
+  console.error("Request failed:", err.message);
   res.status(500).send("Internal Server Error");
 });
 
-// Local development only
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
     console.log(`Server listening on port ${PORT}`);
   });
 }
-
-// Export Express application for Vercel
 
 module.exports = app;

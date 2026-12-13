@@ -1,0 +1,93 @@
+<script>
+(function () {
+    const MAX_BYTES = 10 * 1024 * 1024
+    const form = document.getElementById("blog-form")
+    const fileInput = document.getElementById("coverImage")
+    const publicIdInput = document.getElementById("coverImagePublicId")
+    const status = document.getElementById("coverImageStatus")
+    if (!form || !fileInput || !publicIdInput) return
+
+    const submitButton = form.querySelector('button[type="submit"]')
+    const submitLabel = submitButton ? submitButton.textContent : ""
+
+    function showStatus(message, isError) {
+        status.textContent = message
+        status.className = "small mt-2 " + (isError ? "text-danger" : "text-secondary")
+    }
+
+    function validate(file) {
+        if (!file.type.startsWith("image/")) return "Cover image must be an image file."
+        if (file.size > MAX_BYTES) {
+            return "This image is " + (file.size / 1024 / 1024).toFixed(1) + " MB. Cover image must be 10 MB or smaller."
+        }
+        return ""
+    }
+
+    fileInput.addEventListener("change", function () {
+        publicIdInput.value = ""
+        const file = fileInput.files[0]
+        if (!file) return showStatus("", false)
+        const error = validate(file)
+        fileInput.setCustomValidity(error)
+        showStatus(error, Boolean(error))
+    })
+
+    function uploadToCloudinary(file, sig) {
+        return new Promise(function (resolve, reject) {
+            const data = new FormData()
+            data.append("file", file)
+            data.append("api_key", sig.apiKey)
+            data.append("timestamp", sig.timestamp)
+            data.append("folder", sig.folder)
+            data.append("signature", sig.signature)
+
+            const xhr = new XMLHttpRequest()
+            xhr.open("POST", "https://api.cloudinary.com/v1_1/" + encodeURIComponent(sig.cloudName) + "/image/upload")
+            xhr.upload.addEventListener("progress", function (event) {
+                if (event.lengthComputable) {
+                    showStatus("Uploading cover image… " + Math.round((event.loaded / event.total) * 100) + "%", false)
+                }
+            })
+            xhr.addEventListener("load", function () {
+                let body = {}
+                try { body = JSON.parse(xhr.responseText) } catch (e) {}
+                if (xhr.status >= 200 && xhr.status < 300 && body.public_id) return resolve(body)
+                reject(new Error((body.error && body.error.message) || "Cloudinary rejected the image."))
+            })
+            xhr.addEventListener("error", function () { reject(new Error("Network error while uploading the image.")) })
+            xhr.send(data)
+        })
+    }
+
+    form.addEventListener("submit", async function (event) {
+        const file = fileInput.files[0]
+        if (!file || publicIdInput.value) return
+
+        event.preventDefault()
+        const error = validate(file)
+        if (error) return showStatus(error, true)
+
+        if (submitButton) {
+            submitButton.disabled = true
+            submitButton.textContent = "Uploading image…"
+        }
+        try {
+            const sigResponse = await fetch("/blog/upload-signature", { method: "POST" })
+            const sig = await sigResponse.json().catch(function () { return {} })
+            if (!sigResponse.ok) throw new Error(sig.error || "Could not start the image upload.")
+
+            const uploaded = await uploadToCloudinary(file, sig)
+            publicIdInput.value = uploaded.public_id
+            showStatus("Cover image uploaded.", false)
+            if (submitButton) submitButton.textContent = "Saving…"
+            form.submit()
+        } catch (uploadError) {
+            showStatus(uploadError.message, true)
+            if (submitButton) {
+                submitButton.disabled = false
+                submitButton.textContent = submitLabel
+            }
+        }
+    })
+})()
+</script>
